@@ -3,19 +3,19 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dynamic Pong Wars</title>
-  <meta name="description" content="Dynamic Pong Wars – a colorful pong game where balls conquer opposing territory.">
+  <title>Dynamic Pong Wars 3D</title>
+  <meta name="description" content="Dynamic Pong Wars 3D – a colorful 3D pong game where balls conquer opposing territory in a cube.">
   <meta name="author" content="Marko Denic">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta property="og:title" content="Dynamic Pong Wars">
-  <meta property="og:description" content="Play Dynamic Pong Wars – conquer the grid with your balls in a colorful pong battle.">
+  <meta property="og:title" content="Dynamic Pong Wars 3D">
+  <meta property="og:description" content="Play Dynamic Pong Wars 3D – conquer the cube with your balls in a colorful 3D pong battle.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://markodenic.tech">
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="Dynamic Pong Wars">
-  <meta name="twitter:description" content="Play Dynamic Pong Wars – conquer the grid with your balls in a colorful pong battle.">
+  <meta name="twitter:title" content="Dynamic Pong Wars 3D">
+  <meta name="twitter:description" content="Play Dynamic Pong Wars 3D – conquer the cube with your balls in a colorful 3D pong battle.">
 
   <style>
     html, body {
@@ -23,20 +23,18 @@
       margin: 0;
       padding: 0;
       font-family: monospace;
-      display: flex;
-      flex-direction: column;
+      overflow: hidden;
       background: linear-gradient(to bottom, #000000 0%, #FFFFFF 100%);
     }
 
-    main {
-      flex: 1;
-      max-width: 600px;
-      margin: 0 auto;
-      padding: 15px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
+    #container {
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+
+    canvas {
+      display: block;
     }
 
     #resetBtn, #playPauseBtn, #configBtn {
@@ -95,37 +93,51 @@
       justify-content: space-between;
     }
 
-    canvas {
-      width: 100%;
-      margin-top: auto;
-      border-radius: 4px;
-      overflow: hidden;
-      box-shadow: 0 0 20px rgba(0, 0, 0, 0.2);
-      display: block;
+    #scoreDisplay {
+      position: fixed;
+      bottom: 60px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 15px 30px;
+      font-size: 18px;
+      color: white;
+      background: rgba(0, 0, 0, 0.8);
+      border-radius: 10px;
+      z-index: 1000;
+      text-align: center;
     }
 
-    #scoreDisplay {
+    #instructions {
+      position: fixed;
+      top: 20px;
+      left: 20px;
       padding: 15px;
-      font-size: 16px;
+      font-size: 12px;
       color: white;
-      background: black;
-      border-bottom-left-radius: 6px;
-      border-bottom-right-radius: 6px;
-      display: inline-block;
+      background: rgba(0, 0, 0, 0.6);
+      border-radius: 8px;
+      z-index: 1000;
+      max-width: 200px;
     }
 
     footer {
+      position: fixed;
+      bottom: 0;
+      width: 100%;
       padding: 15px;
-      background: #000;
+      background: rgba(0, 0, 0, 0.8);
       color: #fff;
       text-align: center;
       font-size: 14px;
+      z-index: 1000;
     }
 
     footer a { color: #ffc600; }
   </style>
 </head>
 <body>
+<div id="container"></div>
+
 <div id="resetBtn">
   <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -165,12 +177,13 @@
   </label>
 </div>
 
-<main>
-  <div>
-    <canvas id="gameCanvas" width="600" height="600"></canvas>
-    <div id="scoreDisplay"></div>
-  </div>
-</main>
+<div id="instructions">
+  Drag to rotate<br>
+  Scroll to zoom<br>
+  Right-click drag to pan
+</div>
+
+<div id="scoreDisplay"></div>
 
 <footer>
   Made by <a href="https://markodenic.tech" target="_blank">Marko Denic</a>. Source on
@@ -178,224 +191,437 @@
   <a href="https://github.com/vnglst/pong-wars" target="_blank">Pong Wars</a>.
 </footer>
 
-<script>
-  const canvas = document.querySelector("#gameCanvas");
-  const ctx = canvas.getContext("2d");
-  const scoreDisplay = document.querySelector("#scoreDisplay");
-  const dayColorInput = document.querySelector("#dayColorInput");
-  const nightColorInput = document.querySelector("#nightColorInput");
-  const configBtn = document.querySelector("#configBtn");
-  const configPanel = document.querySelector("#configPanel");
-  const resetBtn = document.querySelector("#resetBtn");
-  const playPauseBtn = document.querySelector("#playPauseBtn");
-  const playIcon = playPauseBtn.querySelector(".play-icon");
-  const pauseIcon = playPauseBtn.querySelector(".pause-icon");
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
 
-  const TILE_SIZE = 25;
-  const MAX_SPEED = 10;
-  const MIN_SPEED = 5;
-  const ACCELERATION = 0.1;
+<script type="module">
+  import * as THREE from 'three';
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-  let dayColor = "#FFFFFF";
-  let nightColor = "#000000";
+  // DOM Elements
+  const container = document.getElementById('container');
+  const scoreDisplay = document.getElementById('scoreDisplay');
+  const dayColorInput = document.getElementById('dayColorInput');
+  const nightColorInput = document.getElementById('nightColorInput');
+  const configBtn = document.getElementById('configBtn');
+  const configPanel = document.getElementById('configPanel');
+  const resetBtn = document.getElementById('resetBtn');
+  const playPauseBtn = document.getElementById('playPauseBtn');
+  const playIcon = playPauseBtn.querySelector('.play-icon');
+  const pauseIcon = playPauseBtn.querySelector('.pause-icon');
+
+  // Game constants
+  const GRID_SIZE = 8; // 8x8x8 cube grid
+  const CUBE_SIZE = 1;
+  const CUBE_GAP = 0.1;
+  const BALL_RADIUS = 0.4;
+  const MAX_SPEED = 0.15;
+  const MIN_SPEED = 0.08;
+  const ACCELERATION = 0.002;
+
+  // Game state
+  let dayColor = new THREE.Color('#FFFFFF');
+  let nightColor = new THREE.Color('#000000');
   let dayScore = 0;
   let nightScore = 0;
-  let iteration = 0;
   let isPlaying = true;
-  let animationFrameId = null;
 
-  const gridWidth = canvas.width / TILE_SIZE;
-  const gridHeight = canvas.height / TILE_SIZE;
+  // Three.js objects
+  let scene, camera, renderer, controls;
+  let cubes = [];
+  let ownership = [];
+  let balls = [];
+  let boundingBox;
 
-  const ownership = new Array(gridWidth * gridHeight).fill(0).map((_, idx) =>
-                                                                      idx % gridWidth < gridWidth / 2 ? 0 : 1
-  );
+  // Initialize the scene
+  function init() {
+    // Scene
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1a1a2e);
 
-  const grid = new Array(gridWidth * gridHeight).fill(0).map((_, idx) => ({
-    x: (idx % gridWidth) * TILE_SIZE,
-    y: Math.floor(idx / gridWidth) * TILE_SIZE,
-    get color() {
-      return ownership[idx] === 0 ? dayColor : nightColor;
+    // Camera
+    camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(15, 15, 15);
+    camera.lookAt(0, 0, 0);
+
+    // Renderer
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    // Controls
+    controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.minDistance = 10;
+    controls.maxDistance = 50;
+
+    // Lighting
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+    scene.add(ambientLight);
+
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    directionalLight.position.set(20, 30, 20);
+    directionalLight.castShadow = true;
+    directionalLight.shadow.mapSize.width = 2048;
+    directionalLight.shadow.mapSize.height = 2048;
+    scene.add(directionalLight);
+
+    const pointLight = new THREE.PointLight(0xffffff, 0.5);
+    pointLight.position.set(-10, 10, -10);
+    scene.add(pointLight);
+
+    // Create grid of cubes
+    createCubeGrid();
+
+    // Create balls
+    createBalls();
+
+    // Create bounding box visualization
+    createBoundingBox();
+
+    // Event listeners
+    window.addEventListener('resize', onWindowResize);
+    configBtn.addEventListener('click', toggleConfigPanel);
+    resetBtn.addEventListener('click', resetGame);
+    playPauseBtn.addEventListener('click', togglePlayPause);
+    dayColorInput.addEventListener('input', handleDayColorChange);
+    nightColorInput.addEventListener('input', handleNightColorChange);
+
+    updateBackground();
+  }
+
+  function createCubeGrid() {
+    const totalSize = GRID_SIZE * (CUBE_SIZE + CUBE_GAP);
+    const offset = totalSize / 2 - (CUBE_SIZE + CUBE_GAP) / 2;
+
+    for (let x = 0; x < GRID_SIZE; x++) {
+      for (let y = 0; y < GRID_SIZE; y++) {
+        for (let z = 0; z < GRID_SIZE; z++) {
+          const geometry = new THREE.BoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE);
+
+          // Determine initial ownership: left half is day (0), right half is night (1)
+          const isDay = x < GRID_SIZE / 2;
+          const color = isDay ? dayColor : nightColor;
+
+          const material = new THREE.MeshPhongMaterial({
+            color: color,
+            transparent: true,
+            opacity: 0.85,
+            shininess: 100
+          });
+
+          const cube = new THREE.Mesh(geometry, material);
+          cube.position.set(
+            x * (CUBE_SIZE + CUBE_GAP) - offset,
+            y * (CUBE_SIZE + CUBE_GAP) - offset,
+            z * (CUBE_SIZE + CUBE_GAP) - offset
+          );
+          cube.castShadow = true;
+          cube.receiveShadow = true;
+
+          scene.add(cube);
+          cubes.push(cube);
+
+          const idx = x * GRID_SIZE * GRID_SIZE + y * GRID_SIZE + z;
+          ownership[idx] = isDay ? 0 : 1;
+        }
+      }
     }
-  }));
+  }
 
-  const balls = [
-    {
-      x: canvas.width / 4,
-      y: canvas.height / 2,
-      vx: 8,
-      vy: -8,
-      get color() { return nightColor; },
-      get targetColor() { return dayColor; }
-    },
-    {
-      x: (canvas.width / 4) * 3,
-      y: canvas.height / 2,
-      vx: -8,
-      vy: 8,
-      get color() { return dayColor; },
-      get targetColor() { return nightColor; }
-    }
-  ];
+  function createBalls() {
+    const totalSize = GRID_SIZE * (CUBE_SIZE + CUBE_GAP);
+    const halfSize = totalSize / 2;
+
+    // Ball 1 (Day ball - conquers for day, starts in night territory)
+    const ball1Geometry = new THREE.SphereGeometry(BALL_RADIUS, 32, 32);
+    const ball1Material = new THREE.MeshPhongMaterial({
+      color: nightColor,
+      emissive: nightColor,
+      emissiveIntensity: 0.3,
+      shininess: 100
+    });
+    const ball1 = new THREE.Mesh(ball1Geometry, ball1Material);
+    ball1.position.set(-halfSize / 2, 0, 0);
+    ball1.castShadow = true;
+    scene.add(ball1);
+
+    // Ball 2 (Night ball - conquers for night, starts in day territory)
+    const ball2Geometry = new THREE.SphereGeometry(BALL_RADIUS, 32, 32);
+    const ball2Material = new THREE.MeshPhongMaterial({
+      color: dayColor,
+      emissive: dayColor,
+      emissiveIntensity: 0.3,
+      shininess: 100
+    });
+    const ball2 = new THREE.Mesh(ball2Geometry, ball2Material);
+    ball2.position.set(halfSize / 2, 0, 0);
+    ball2.castShadow = true;
+    scene.add(ball2);
+
+    balls = [
+      {
+        mesh: ball1,
+        vx: 0.1,
+        vy: 0.08,
+        vz: 0.06,
+        team: 0, // conquers for day
+        getColor: () => nightColor,
+        getTargetOwnership: () => 1 // targets night cubes
+      },
+      {
+        mesh: ball2,
+        vx: -0.1,
+        vy: -0.08,
+        vz: -0.06,
+        team: 1, // conquers for night
+        getColor: () => dayColor,
+        getTargetOwnership: () => 0 // targets day cubes
+      }
+    ];
+  }
+
+  function createBoundingBox() {
+    const totalSize = GRID_SIZE * (CUBE_SIZE + CUBE_GAP) + CUBE_GAP;
+    const geometry = new THREE.BoxGeometry(totalSize, totalSize, totalSize);
+    const edges = new THREE.EdgesGeometry(geometry);
+    const material = new THREE.LineBasicMaterial({ color: 0x444444, linewidth: 2 });
+    boundingBox = new THREE.LineSegments(edges, material);
+    scene.add(boundingBox);
+  }
 
   function toggleConfigPanel() {
-    configPanel.classList.toggle("visible");
+    configPanel.classList.toggle('visible');
   }
 
   function togglePlayPause() {
     isPlaying = !isPlaying;
-    playIcon.style.display = isPlaying ? "none" : "block";
-    pauseIcon.style.display = isPlaying ? "block" : "none";
+    playIcon.style.display = isPlaying ? 'none' : 'block';
+    pauseIcon.style.display = isPlaying ? 'block' : 'none';
     playPauseBtn.dataset.playing = isPlaying;
-    if (isPlaying) {
-      animationFrameId = requestAnimationFrame(render);
-    } else {
-      cancelAnimationFrame(animationFrameId);
-    }
   }
 
   function updateBackground() {
-    document.body.style.background = `linear-gradient(to bottom, ${nightColor} 0%, ${dayColor} 100%)`;
+    document.body.style.background = `linear-gradient(to bottom, #${nightColor.getHexString()} 0%, #${dayColor.getHexString()} 100%)`;
   }
 
-  function drawTile(tile) {
-    ctx.fillStyle = tile.color;
-    ctx.fillRect(tile.x, tile.y, TILE_SIZE, TILE_SIZE);
+  function handleDayColorChange(e) {
+    dayColor = new THREE.Color(e.target.value);
+    updateAllColors();
   }
 
-  function drawBall(ball) {
-    ctx.beginPath();
-    ctx.arc(ball.x, ball.y, TILE_SIZE / 2, 0, Math.PI * 2);
-    ctx.fillStyle = ball.color;
-    ctx.fill();
-    ctx.closePath();
+  function handleNightColorChange(e) {
+    nightColor = new THREE.Color(e.target.value);
+    updateAllColors();
+  }
+
+  function updateAllColors() {
+    // Update cube colors based on ownership
+    cubes.forEach((cube, idx) => {
+      const color = ownership[idx] === 0 ? dayColor : nightColor;
+      cube.material.color.copy(color);
+    });
+
+    // Update ball colors
+    balls[0].mesh.material.color.copy(nightColor);
+    balls[0].mesh.material.emissive.copy(nightColor);
+    balls[1].mesh.material.color.copy(dayColor);
+    balls[1].mesh.material.emissive.copy(dayColor);
+
+    updateBackground();
+  }
+
+  function resetGame() {
+    const totalSize = GRID_SIZE * (CUBE_SIZE + CUBE_GAP);
+    const halfSize = totalSize / 2;
+
+    // Reset ownership
+    for (let x = 0; x < GRID_SIZE; x++) {
+      for (let y = 0; y < GRID_SIZE; y++) {
+        for (let z = 0; z < GRID_SIZE; z++) {
+          const idx = x * GRID_SIZE * GRID_SIZE + y * GRID_SIZE + z;
+          ownership[idx] = x < GRID_SIZE / 2 ? 0 : 1;
+        }
+      }
+    }
+
+    // Reset ball positions
+    balls[0].mesh.position.set(-halfSize / 2, 0, 0);
+    balls[0].vx = 0.1;
+    balls[0].vy = 0.08;
+    balls[0].vz = 0.06;
+
+    balls[1].mesh.position.set(halfSize / 2, 0, 0);
+    balls[1].vx = -0.1;
+    balls[1].vy = -0.08;
+    balls[1].vz = -0.06;
+
+    updateAllColors();
+
+    if (!isPlaying) togglePlayPause();
+  }
+
+  function getCubeIndex(x, y, z) {
+    if (x < 0 || x >= GRID_SIZE || y < 0 || y >= GRID_SIZE || z < 0 || z >= GRID_SIZE) {
+      return -1;
+    }
+    return x * GRID_SIZE * GRID_SIZE + y * GRID_SIZE + z;
+  }
+
+  function worldToGrid(pos) {
+    const totalSize = GRID_SIZE * (CUBE_SIZE + CUBE_GAP);
+    const offset = totalSize / 2 - (CUBE_SIZE + CUBE_GAP) / 2;
+
+    return {
+      x: Math.floor((pos.x + offset + (CUBE_SIZE + CUBE_GAP) / 2) / (CUBE_SIZE + CUBE_GAP)),
+      y: Math.floor((pos.y + offset + (CUBE_SIZE + CUBE_GAP) / 2) / (CUBE_SIZE + CUBE_GAP)),
+      z: Math.floor((pos.z + offset + (CUBE_SIZE + CUBE_GAP) / 2) / (CUBE_SIZE + CUBE_GAP))
+    };
   }
 
   function detectCollision(ball) {
-    const ballRect = {
-      left: ball.x - TILE_SIZE / 2,
-      right: ball.x + TILE_SIZE / 2,
-      top: ball.y - TILE_SIZE / 2,
-      bottom: ball.y + TILE_SIZE / 2
-    };
-    grid.forEach((tile, idx) => {
-      const tileRect = {
-        left: tile.x,
-        right: tile.x + TILE_SIZE,
-        top: tile.y,
-        bottom: tile.y + TILE_SIZE
-      };
-      if (
-          ballRect.right > tileRect.left &&
-          ballRect.left < tileRect.right &&
-          ballRect.bottom > tileRect.top &&
-          ballRect.top < tileRect.bottom &&
-          ownership[idx] !== (ball === balls[0] ? 0 : 1)
-      ) {
-        ownership[idx] = ball === balls[0] ? 0 : 1;
-        const dx = ball.x - (tile.x + TILE_SIZE / 2);
-        const dy = ball.y - (tile.y + TILE_SIZE / 2);
-        if (Math.abs(dx) > Math.abs(dy)) {
-          ball.vx = -ball.vx;
-        } else {
-          ball.vy = -ball.vy;
+    const pos = ball.mesh.position;
+    const gridPos = worldToGrid(pos);
+
+    // Check surrounding cubes
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const gx = gridPos.x + dx;
+          const gy = gridPos.y + dy;
+          const gz = gridPos.z + dz;
+
+          const idx = getCubeIndex(gx, gy, gz);
+          if (idx === -1) continue;
+
+          const cube = cubes[idx];
+
+          // Check if ball intersects with cube
+          const cubePos = cube.position;
+          const halfCube = CUBE_SIZE / 2;
+
+          // Simple sphere-box collision
+          const closestX = Math.max(cubePos.x - halfCube, Math.min(pos.x, cubePos.x + halfCube));
+          const closestY = Math.max(cubePos.y - halfCube, Math.min(pos.y, cubePos.y + halfCube));
+          const closestZ = Math.max(cubePos.z - halfCube, Math.min(pos.z, cubePos.z + halfCube));
+
+          const distX = pos.x - closestX;
+          const distY = pos.y - closestY;
+          const distZ = pos.z - closestZ;
+          const distance = Math.sqrt(distX * distX + distY * distY + distZ * distZ);
+
+          if (distance < BALL_RADIUS && ownership[idx] === ball.getTargetOwnership()) {
+            // Conquer the cube
+            ownership[idx] = ball.team;
+            const newColor = ball.team === 0 ? dayColor : nightColor;
+            cube.material.color.copy(newColor);
+
+            // Bounce based on collision normal
+            const normal = new THREE.Vector3(distX, distY, distZ).normalize();
+            if (Math.abs(normal.x) > Math.abs(normal.y) && Math.abs(normal.x) > Math.abs(normal.z)) {
+              ball.vx = -ball.vx;
+            } else if (Math.abs(normal.y) > Math.abs(normal.z)) {
+              ball.vy = -ball.vy;
+            } else {
+              ball.vz = -ball.vz;
+            }
+          }
         }
       }
-    });
+    }
   }
 
   function checkBoundaries(ball) {
-    if (ball.x < TILE_SIZE / 2 || ball.x > canvas.width - TILE_SIZE / 2) {
+    const totalSize = GRID_SIZE * (CUBE_SIZE + CUBE_GAP);
+    const halfSize = totalSize / 2;
+    const pos = ball.mesh.position;
+
+    if (pos.x < -halfSize + BALL_RADIUS || pos.x > halfSize - BALL_RADIUS) {
       ball.vx = -ball.vx;
-      ball.x = Math.max(TILE_SIZE / 2, Math.min(canvas.width - TILE_SIZE / 2, ball.x));
+      pos.x = Math.max(-halfSize + BALL_RADIUS, Math.min(halfSize - BALL_RADIUS, pos.x));
     }
-    if (ball.y < TILE_SIZE / 2 || ball.y > canvas.height - TILE_SIZE / 2) {
+    if (pos.y < -halfSize + BALL_RADIUS || pos.y > halfSize - BALL_RADIUS) {
       ball.vy = -ball.vy;
-      ball.y = Math.max(TILE_SIZE / 2, Math.min(canvas.height - TILE_SIZE / 2, ball.y));
+      pos.y = Math.max(-halfSize + BALL_RADIUS, Math.min(halfSize - BALL_RADIUS, pos.y));
+    }
+    if (pos.z < -halfSize + BALL_RADIUS || pos.z > halfSize - BALL_RADIUS) {
+      ball.vz = -ball.vz;
+      pos.z = Math.max(-halfSize + BALL_RADIUS, Math.min(halfSize - BALL_RADIUS, pos.z));
     }
   }
 
   function updateBall(ball) {
+    // Add random acceleration
     ball.vx += (Math.random() - 0.5) * ACCELERATION;
     ball.vy += (Math.random() - 0.5) * ACCELERATION;
-    const speed = Math.sqrt(ball.vx ** 2 + ball.vy ** 2);
+    ball.vz += (Math.random() - 0.5) * ACCELERATION;
+
+    // Clamp speed
+    const speed = Math.sqrt(ball.vx ** 2 + ball.vy ** 2 + ball.vz ** 2);
     if (speed > MAX_SPEED) {
       const scale = MAX_SPEED / speed;
       ball.vx *= scale;
       ball.vy *= scale;
+      ball.vz *= scale;
     }
     if (speed < MIN_SPEED) {
       const scale = MIN_SPEED / speed;
       ball.vx *= scale;
       ball.vy *= scale;
+      ball.vz *= scale;
     }
-    ball.x += ball.vx;
-    ball.y += ball.vy;
+
+    // Update position
+    ball.mesh.position.x += ball.vx;
+    ball.mesh.position.y += ball.vy;
+    ball.mesh.position.z += ball.vz;
   }
 
-  function resetGame() {
-    ownership.forEach((_, idx) => {
-      ownership[idx] = idx % gridWidth < gridWidth / 2 ? 0 : 1;
-    });
-    balls[0].x = canvas.width / 4;
-    balls[0].y = canvas.height / 2;
-    balls[0].vx = 8;
-    balls[0].vy = -8;
-    balls[1].x = (canvas.width / 4) * 3;
-    balls[1].y = canvas.height / 2;
-    balls[1].vx = -8;
-    balls[1].vy = 8;
-    iteration = 0;
-    if (!isPlaying) togglePlayPause();
-  }
-
-  function render() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  function updateScore() {
     dayScore = 0;
     nightScore = 0;
-    grid.forEach((tile, idx) => {
-      drawTile(tile);
-      if (ownership[idx] === 0) dayScore++;
-      if (ownership[idx] === 1) nightScore++;
+    ownership.forEach(o => {
+      if (o === 0) dayScore++;
+      else nightScore++;
     });
     scoreDisplay.textContent = `Day: ${dayScore} | Night: ${nightScore}`;
-    balls.forEach(ball => {
-      drawBall(ball);
-      detectCollision(ball);
-      checkBoundaries(ball);
-      updateBall(ball);
-    });
-    iteration++;
-    if (iteration % 1000 === 0) console.log("Iteration:", iteration);
+  }
+
+  function onWindowResize() {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+
+  function animate() {
+    requestAnimationFrame(animate);
+
     if (isPlaying) {
-      animationFrameId = requestAnimationFrame(render);
+      balls.forEach(ball => {
+        detectCollision(ball);
+        checkBoundaries(ball);
+        updateBall(ball);
+      });
+      updateScore();
     }
+
+    controls.update();
+    renderer.render(scene, camera);
   }
 
-  function updateAllColors() {
-    balls[0].color = nightColor;
-    balls[1].color = dayColor;
-    updateBackground();
-  }
-
-  function handleDayColorChange(e) {
-    dayColor = e.target.value;
-    updateAllColors();
-  }
-
-  function handleNightColorChange(e) {
-    nightColor = e.target.value;
-    updateAllColors();
-  }
-
-  configBtn.addEventListener("click", toggleConfigPanel);
-  resetBtn.addEventListener("click", resetGame);
-  playPauseBtn.addEventListener("click", togglePlayPause);
-  dayColorInput.addEventListener("input", handleDayColorChange);
-  nightColorInput.addEventListener("input", handleNightColorChange);
-
-  updateBackground();
-  animationFrameId = requestAnimationFrame(render);
+  // Start the game
+  init();
+  animate();
 </script>
 </body>
 </html>
